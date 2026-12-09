@@ -35,6 +35,7 @@ public final class InetEndpoint {
     private final Object lock = new Object();
     private final int port;
     private Instant lastResolution = Instant.EPOCH;
+    @Nullable private String lastFailure;
     @Nullable private InetEndpoint resolved;
 
     private InetEndpoint(final String host, final boolean isResolved, final int port) {
@@ -83,34 +84,71 @@ public final class InetEndpoint {
     /**
      * Generate an {@code InetEndpoint} instance with the same port and the host resolved using DNS
      * to a numeric address. If the host is already numeric, the existing instance may be returned.
-     * Because this function may perform network I/O, it must not be called from the main thread.
+     * <p>
+     * A previous answer is reused for a minute so that callers which pre-resolve and then serialise
+     * the same configuration do not query twice. Use {@link #getResolved(boolean)} with
+     * {@code forceRefresh} to bypass that reuse. Because this function may perform network I/O, it
+     * must not be called from the main thread.
      *
      * @return the resolved endpoint, or {@link Optional#empty()}
      */
     public Optional<InetEndpoint> getResolved() {
+        return getResolved(false);
+    }
+
+    /**
+     * Same as {@link #getResolved()}, but able to ignore any previously obtained answer.
+     *
+     * @param forceRefresh whether to query again instead of reusing the last answer
+     * @return the resolved endpoint, or {@link Optional#empty()}
+     */
+    public Optional<InetEndpoint> getResolved(final boolean forceRefresh) {
         if (isResolved)
             return Optional.of(this);
         synchronized (lock) {
             //TODO(zx2c4): Implement a real timeout mechanism using DNS TTL
-            if (Duration.between(lastResolution, Instant.now()).toMinutes() > 1) {
-                try {
-                    // Prefer v4 endpoints over v6 to work around DNS64 and IPv6 NAT issues.
-                    final InetAddress[] candidates = InetAddress.getAllByName(host);
-                    InetAddress address = candidates[0];
-                    for (final InetAddress candidate : candidates) {
-                        if (candidate instanceof Inet4Address) {
-                            address = candidate;
-                            break;
-                        }
-                    }
-                    resolved = new InetEndpoint(address.getHostAddress(), true, port);
-                    lastResolution = Instant.now();
-                } catch (final UnknownHostException e) {
-                    resolved = null;
+            if (!forceRefresh && resolved != null &&
+                    Duration.between(lastResolution, Instant.now()).toMinutes() <= 1)
+                return Optional.of(resolved);
+            lastFailure = null;
+            try {
+                final InetAddress address;
+                if (DnsPolicy.isEnabled()) {
+                    // Queries the configured server directly, so the platform resolver and its cache
+                    // are not involved and a dynamic host name yields its current address.
+                    address = StrictDnsResolver.resolve(host, DnsPolicy.getServerHost(), DnsPolicy.getServerPort());
+                } else {
+                    address = resolveWithSystemResolver();
                 }
+                resolved = new InetEndpoint(address.getHostAddress(), true, port);
+                lastResolution = Instant.now();
+            } catch (final UnknownHostException e) {
+                resolved = null;
+                lastFailure = e.getMessage();
             }
             return Optional.ofNullable(resolved);
         }
+    }
+
+    private InetAddress resolveWithSystemResolver() throws UnknownHostException {
+        // Prefer v4 endpoints over v6 to work around DNS64 and IPv6 NAT issues.
+        final InetAddress[] candidates = InetAddress.getAllByName(host);
+        InetAddress address = candidates[0];
+        for (final InetAddress candidate : candidates) {
+            if (candidate instanceof Inet4Address) {
+                address = candidate;
+                break;
+            }
+        }
+        return address;
+    }
+
+    /**
+     * @return the reason the most recent resolution attempt failed, for logging purposes
+     */
+    @Nullable
+    public String getLastFailure() {
+        return lastFailure;
     }
 
     @Override

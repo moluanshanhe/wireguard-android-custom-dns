@@ -11,9 +11,12 @@ import android.view.LayoutInflater
 import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.commit
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.CheckBoxPreference
+import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.wireguard.android.Application
@@ -22,6 +25,7 @@ import com.wireguard.android.R
 import com.wireguard.android.backend.WgQuickBackend
 import com.wireguard.android.preference.PreferencesPreferenceDataStore
 import com.wireguard.android.util.AdminKnobs
+import com.wireguard.config.DnsPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,7 +64,26 @@ class SettingsActivity : AppCompatActivity() {
         override fun onCreatePreferences(savedInstanceState: Bundle?, key: String?) {
             preferenceManager.preferenceDataStore = PreferencesPreferenceDataStore(lifecycleScope, Application.getPreferencesDataStore())
             addPreferencesFromResource(R.xml.preferences)
-            preferenceScreen.initialExpandedChildrenCount = 5
+            preferenceScreen.initialExpandedChildrenCount = 7
+
+            preferenceManager.findPreference<EditTextPreference>("dns_override_server")?.setOnPreferenceChangeListener { _, newValue ->
+                val server = (newValue as? String)?.trim().orEmpty()
+                if (server.isEmpty() || DnsPolicy.isValidServer(server)) {
+                    true
+                } else {
+                    Toast.makeText(requireContext(), R.string.dns_override_server_invalid, Toast.LENGTH_LONG).show()
+                    false
+                }
+            }
+            preferenceManager.findPreference<CheckBoxPreference>("dns_override_enabled")?.setOnPreferenceChangeListener { _, newValue ->
+                val server = preferenceManager.findPreference<EditTextPreference>("dns_override_server")?.text
+                if ((newValue as? Boolean) == true && !DnsPolicy.isValidServer(server)) {
+                    Toast.makeText(requireContext(), R.string.dns_override_server_missing, Toast.LENGTH_LONG).show()
+                    false
+                } else {
+                    true
+                }
+            }
 
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || QuickTileService.isAdded) {
                 val quickTile = preferenceManager.findPreference<Preference>("quick_tile")

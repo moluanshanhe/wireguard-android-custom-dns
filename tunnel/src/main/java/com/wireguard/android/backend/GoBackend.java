@@ -16,6 +16,7 @@ import com.wireguard.android.backend.BackendException.Reason;
 import com.wireguard.android.backend.Tunnel.State;
 import com.wireguard.android.util.SharedLibraryLoader;
 import com.wireguard.config.Config;
+import com.wireguard.config.DnsPolicy;
 import com.wireguard.config.InetEndpoint;
 import com.wireguard.config.InetNetwork;
 import com.wireguard.config.Peer;
@@ -41,6 +42,8 @@ import androidx.collection.ArraySet;
 @NonNullForAll
 public final class GoBackend implements Backend {
     private static final int DNS_RESOLUTION_RETRIES = 10;
+    // Strict DNS queries are slower and are attempted twice each, so retry them less often.
+    private static final int STRICT_DNS_RETRIES = 3;
     private static final String TAG = "WireGuard/GoBackend";
     @Nullable private static AlwaysOnCallback alwaysOnCallback;
     private static CompletableFuture<VpnService> vpnService = new CompletableFuture<>();
@@ -272,20 +275,30 @@ public final class GoBackend implements Backend {
             }
 
 
-            dnsRetry: for (int i = 0; i < DNS_RESOLUTION_RETRIES; ++i) {
+            final int dnsRetries = DnsPolicy.isEnabled() ? STRICT_DNS_RETRIES : DNS_RESOLUTION_RETRIES;
+            dnsRetry: for (int i = 0; i < dnsRetries; ++i) {
                 // Pre-resolve IPs so they're cached when building the userspace string
                 for (final Peer peer : config.getPeers()) {
                     final InetEndpoint ep = peer.getEndpoint().orElse(null);
                     if (ep == null)
                         continue;
-                    if (ep.getResolved().orElse(null) == null) {
-                        if (i < DNS_RESOLUTION_RETRIES - 1) {
-                            Log.w(TAG, "DNS host \"" + ep.getHost() + "\" failed to resolve; trying again");
+                    // With a custom DNS server the previous answer is discarded, so that turning the
+                    // tunnel on always uses the address the host name currently points at.
+                    final InetEndpoint resolved = ep.getResolved(DnsPolicy.isEnabled()).orElse(null);
+                    if (resolved == null) {
+                        final String failure = ep.getLastFailure();
+                        final String detail = failure == null ? "" : " (" + failure + ")";
+                        if (i < dnsRetries - 1) {
+                            Log.w(TAG, "DNS host \"" + ep.getHost() + "\" failed to resolve" + detail + "; trying again");
                             Thread.sleep(1000);
                             continue dnsRetry;
-                        } else
+                        } else {
+                            Log.e(TAG, "DNS host \"" + ep.getHost() + "\" failed to resolve" + detail);
                             throw new BackendException(Reason.DNS_RESOLUTION_FAILURE, ep.getHost());
+                        }
                     }
+                    if (DnsPolicy.isEnabled())
+                        Log.i(TAG, "Resolved DNS host \"" + ep.getHost() + "\" to " + resolved.getHost());
                 }
                 break;
             }

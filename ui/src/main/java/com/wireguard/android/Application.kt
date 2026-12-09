@@ -27,6 +27,7 @@ import com.wireguard.android.util.RootShell
 import com.wireguard.android.util.ToolsInstaller
 import com.wireguard.android.util.UserKnobs
 import com.wireguard.android.util.applicationScope
+import com.wireguard.config.DnsPolicy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +90,17 @@ class Application : android.app.Application() {
         rootShell = RootShell(applicationContext)
         toolsInstaller = ToolsInstaller(applicationContext, rootShell)
         preferencesDataStore = PreferenceDataStoreFactory.create { applicationContext.preferencesDataStoreFile("settings") }
+        // Peer host names go through the custom DNS server when one is configured. Prime the policy
+        // before any tunnel can be brought up, then keep it in sync with the settings screen.
+        runBlocking {
+            DnsPolicy.configure(UserKnobs.dnsOverrideEnabled.first(), UserKnobs.dnsOverrideServer.first())
+        }
+        UserKnobs.dnsOverrideEnabled.onEach { enabled ->
+            DnsPolicy.configure(enabled, UserKnobs.dnsOverrideServer.first())
+        }.launchIn(coroutineScope)
+        UserKnobs.dnsOverrideServer.onEach { server ->
+            DnsPolicy.configure(UserKnobs.dnsOverrideEnabled.first(), server)
+        }.launchIn(coroutineScope)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             runBlocking {
                 AppCompatDelegate.setDefaultNightMode(if (UserKnobs.darkTheme.first()) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO)

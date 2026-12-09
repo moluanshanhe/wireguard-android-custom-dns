@@ -116,6 +116,14 @@
     <string name="donate_google_play_disappointment">Thank you for supporting the WireGuard Project!\n\nUnfortunately, due to Google\'s policies, we\'re not allowed to link to the part of the project webpage where you can make a donation. Hopefully you can figure this out!\n\nThanks again for your contribution.</string>
     <string name="disable_config_export_title">Disable config exporting</string>
     <string name="disable_config_export_description">Disabling config exporting makes private keys less accessible</string>
+    <string name="dns_override_server_dialog_message">Queries are sent straight to this server over UDP and skip the Android DNS cache. Enter an IP address, for example 223.5.5.5</string>
+    <string name="dns_override_server_invalid">Enter a numeric IP address, optionally with a port</string>
+    <string name="dns_override_server_missing">Set the custom DNS server address first</string>
+    <string name="dns_override_server_summary">Numeric address, optionally with a port (default 53)</string>
+    <string name="dns_override_server_title">Custom DNS server</string>
+    <string name="dns_override_summary_off">Peer host names use the system resolver and its cache</string>
+    <string name="dns_override_summary_on">Peer host names are looked up again through the custom DNS server whenever a tunnel is turned on</string>
+    <string name="dns_override_title">Resolve endpoints with custom DNS</string>
     <string name="dns_servers">DNS servers</string>
     <string name="dns_search_domains">Search domains</string>
     <string name="edit">Edit</string>

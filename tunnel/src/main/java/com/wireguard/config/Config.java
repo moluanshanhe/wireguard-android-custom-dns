@@ -161,10 +161,21 @@ public final class Config {
      * @return the {@code Config} represented as one [Interface] and zero or more [Peer] sections
      */
     public String toWgQuickString() {
+        return toWgQuickString(false);
+    }
+
+    /**
+     * Same as {@link #toWgQuickString()}, optionally replacing endpoint host names with the
+     * addresses they were last resolved to.
+     *
+     * @param useResolvedEndpoints whether to substitute the last resolved addresses for host names
+     * @return the {@code Config} represented as one [Interface] and zero or more [Peer] sections
+     */
+    public String toWgQuickString(final boolean useResolvedEndpoints) {
         final StringBuilder sb = new StringBuilder();
         sb.append("[Interface]\n").append(interfaze.toWgQuickString());
         for (final Peer peer : peers)
-            sb.append("\n[Peer]\n").append(peer.toWgQuickString());
+            sb.append("\n[Peer]\n").append(peer.toWgQuickString(useResolvedEndpoints));
         return sb.toString();
     }
 

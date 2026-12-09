@@ -118,4 +118,16 @@ object UserKnobs {
                 it[UPDATER_NEWER_VERSION_CONSENTED] = newerVersionConsented
         }
     }
+
+    private val DNS_OVERRIDE_ENABLED = booleanPreferencesKey("dns_override_enabled")
+    val dnsOverrideEnabled: Flow<Boolean>
+        get() = Application.getPreferencesDataStore().data.map {
+            it[DNS_OVERRIDE_ENABLED] ?: false
+        }
+
+    private val DNS_OVERRIDE_SERVER = stringPreferencesKey("dns_override_server")
+    val dnsOverrideServer: Flow<String>
+        get() = Application.getPreferencesDataStore().data.map {
+            it[DNS_OVERRIDE_SERVER]?.trim() ?: ""
+        }
 }

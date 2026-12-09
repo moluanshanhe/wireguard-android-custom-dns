@@ -174,10 +174,24 @@ public final class Peer {
      * @return the {@code Peer} represented as a series of "Key = Value" lines
      */
     public String toWgQuickString() {
+        return toWgQuickString(false);
+    }
+
+    /**
+     * Same as {@link #toWgQuickString()}, optionally replacing the endpoint host name with the
+     * address it was last resolved to. Only implementations that hand the result to a running
+     * tunnel should ask for this, since the configuration that gets stored must keep the host name.
+     *
+     * @param useResolvedEndpoint whether to substitute the last resolved address for the host name;
+     *                            the caller is responsible for resolving the endpoint beforehand
+     * @return the {@code Peer} represented as a series of "Key = Value" lines
+     */
+    public String toWgQuickString(final boolean useResolvedEndpoint) {
         final StringBuilder sb = new StringBuilder();
         if (!allowedIps.isEmpty())
             sb.append("AllowedIPs = ").append(Attribute.join(allowedIps)).append('\n');
-        endpoint.ifPresent(ep -> sb.append("Endpoint = ").append(ep).append('\n'));
+        endpoint.ifPresent(ep -> sb.append("Endpoint = ")
+                .append(useResolvedEndpoint ? ep.getResolved().orElse(ep) : ep).append('\n'));
         persistentKeepalive.ifPresent(pk -> sb.append("PersistentKeepalive = ").append(pk).append('\n'));
         preSharedKey.ifPresent(psk -> sb.append("PreSharedKey = ").append(psk.toBase64()).append('\n'));
         sb.append("PublicKey = ").append(publicKey.toBase64()).append('\n');

@@ -14,6 +14,9 @@ import com.wireguard.android.backend.Tunnel.State;
 import com.wireguard.android.util.RootShell;
 import com.wireguard.android.util.ToolsInstaller;
 import com.wireguard.config.Config;
+import com.wireguard.config.DnsPolicy;
+import com.wireguard.config.InetEndpoint;
+import com.wireguard.config.Peer;
 import com.wireguard.crypto.Key;
 import com.wireguard.util.NonNullForAll;
 
@@ -177,14 +180,38 @@ public final class WgQuickBackend implements Backend {
         return state;
     }
 
+    /**
+     * Forces a fresh lookup of every endpoint host name, so that a wg-quick configuration written
+     * afterwards carries the address the host currently points at.
+     */
+    private static void resolveEndpoints(final Config config) throws BackendException {
+        for (final Peer peer : config.getPeers()) {
+            final InetEndpoint ep = peer.getEndpoint().orElse(null);
+            if (ep == null)
+                continue;
+            final InetEndpoint resolved = ep.getResolved(true).orElse(null);
+            if (resolved == null) {
+                final String failure = ep.getLastFailure();
+                Log.e(TAG, "DNS host \"" + ep.getHost() + "\" failed to resolve" +
+                        (failure == null ? "" : " (" + failure + ")"));
+                throw new BackendException(Reason.DNS_RESOLUTION_FAILURE, ep.getHost());
+            }
+            Log.i(TAG, "Resolved DNS host \"" + ep.getHost() + "\" to " + resolved.getHost());
+        }
+    }
+
     private void setStateInternal(final Tunnel tunnel, @Nullable final Config config, final State state) throws Exception {
         Log.i(TAG, "Bringing tunnel " + tunnel.getName() + ' ' + state);
 
         Objects.requireNonNull(config, "Trying to set state up with a null config");
 
+        final boolean useResolvedEndpoints = state == State.UP && DnsPolicy.isEnabled();
+        if (useResolvedEndpoints)
+            resolveEndpoints(config);
+
         final File tempFile = new File(localTemporaryDir, tunnel.getName() + ".conf");
         try (final FileOutputStream stream = new FileOutputStream(tempFile, false)) {
-            stream.write(config.toWgQuickString().getBytes(StandardCharsets.UTF_8));
+            stream.write(config.toWgQuickString(useResolvedEndpoints).getBytes(StandardCharsets.UTF_8));
         }
         String command = String.format("wg-quick %s '%s'",
                 state.toString().toLowerCase(Locale.ENGLISH), tempFile.getAbsolutePath());

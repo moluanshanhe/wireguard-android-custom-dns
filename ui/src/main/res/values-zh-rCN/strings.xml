@@ -99,6 +99,14 @@
     <string name="donate_google_play_disappointment">感谢您对 WireGuard 项目的支持！\n\n只可惜，受谷歌的政策所限，我们不能在此展示项目捐赠页面的链接，还望您自行访问捐赠页面！\n\n再次感谢您的贡献。</string>
     <string name="disable_config_export_title">禁止导出配置</string>
     <string name="disable_config_export_description">禁止导出配置可降低私钥泄露的风险</string>
+    <string name="dns_override_server_dialog_message">查询会以 UDP 直接发往该服务器，不经过 Android 的 DNS 缓存。请填写 IP 地址，例如 223.5.5.5</string>
+    <string name="dns_override_server_invalid">请填写 IP 地址，可附加端口号</string>
+    <string name="dns_override_server_missing">请先填写自定义 DNS 服务器地址</string>
+    <string name="dns_override_server_summary">填写 IP 地址，可附加端口号（默认 53）</string>
+    <string name="dns_override_server_title">自定义 DNS 服务器</string>
+    <string name="dns_override_summary_off">对端域名由系统解析器解析，会使用 DNS 缓存</string>
+    <string name="dns_override_summary_on">每次开启隧道时，都通过自定义 DNS 服务器重新解析对端域名</string>
+    <string name="dns_override_title">用自定义 DNS 解析对端</string>
     <string name="dns_servers">DNS 服务器</string>
     <string name="dns_search_domains">搜索域名</string>
     <string name="edit">编辑</string>

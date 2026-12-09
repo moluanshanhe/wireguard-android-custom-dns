@@ -1,0 +1,80 @@
+name: Build APK
+
+on:
+  push:
+    branches: [master, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install NDK and CMake
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
+
+      - name: Build APKs
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug assembleRelease
+
+      - name: Sign release APK
+        run: |
+          set -euo pipefail
+          KEYSTORE=release.keystore
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+            ALIAS="${ANDROID_KEY_ALIAS:?ANDROID_KEY_ALIAS secret is missing}"
+            STORE_PASS="${ANDROID_KEYSTORE_PASSWORD:?ANDROID_KEYSTORE_PASSWORD secret is missing}"
+            KEY_PASS="${ANDROID_KEY_PASSWORD:-$STORE_PASS}"
+          else
+            echo "::warning::No keystore secret configured, signing with a throwaway key. Installs will not upgrade in place."
+            keytool -genkeypair -keystore "$KEYSTORE" -alias wireguard -keyalg RSA -keysize 2048 \
+              -validity 10000 -storepass android -keypass android \
+              -dname "CN=WireGuard custom build" -noprompt
+            ALIAS=wireguard
+            STORE_PASS=android
+            KEY_PASS=android
+          fi
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT}/build-tools" -name apksigner -type f 2>/dev/null | sort -V | tail -1 || true)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found under ${ANDROID_SDK_ROOT}/build-tools"
+            exit 1
+          fi
+          UNSIGNED=ui/build/outputs/apk/release/ui-release-unsigned.apk
+          "$APKSIGNER" sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" \
+            --ks-pass "pass:$STORE_PASS" --key-pass "pass:$KEY_PASS" \
+            --out WireGuard-custom.apk "$UNSIGNED"
+          "$APKSIGNER" verify --print-certs WireGuard-custom.apk | head -3
+
+      - name: Upload APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: wireguard-apk
+          path: |
+            WireGuard-custom.apk
+            ui/build/outputs/apk/debug/ui-debug.apk
+          if-no-files-found: error

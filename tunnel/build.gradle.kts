@@ -18,6 +18,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     namespace = "${pkg}.tunnel"
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         minSdk = 24
     }
